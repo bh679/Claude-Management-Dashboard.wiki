@@ -117,6 +117,105 @@ ANALYTICS_HOST=127.0.0.1 ANALYTICS_PORT=3004 PORT=3003 pm2 start server/index.js
 
 Replace `TOKEN` with the contents of `/home/bitnami/server/.deploy-token-cmd` on the server.
 
+## Rollback Procedure
+
+### Rolling Back CMD via Git Tags
+
+Every merged feature is tagged `v1.XX.0000`. To roll back to a known-good release:
+
+```bash
+# 1. SSH into the server
+ssh bitnami@brennan.games
+
+# 2. Navigate to the repo
+cd /home/bitnami/server/ClaudeMD-api/
+
+# 3. List available tags to find the target version
+git tag --sort=-creatordate | head -10
+
+# 4. Check out the target tag
+git checkout v1.XX.0000
+
+# 5. Copy public files to Apache htdocs
+cp -r public/* /opt/bitnami/apache/htdocs/ClaudeMD/
+
+# 6. Install dependencies if rolling back across dependency changes
+npm install
+
+# 7. Restart the API server
+pm2 restart cmd-api
+```
+
+> **Note:** After rolling back, the next webhook-triggered deploy will move back to `main` HEAD. To prevent this, either disable the webhook temporarily or push a revert commit to `main`.
+
+### Rolling Back CMUA Independently
+
+CMUA lives in its own sub-repo and runs as a separate PM2 process (`cmua-api` on port 3004). It can be rolled back without affecting CMD:
+
+```bash
+cd /home/bitnami/server/Claude-Max-Usage-Analytics/
+git tag --sort=-creatordate | head -10
+git checkout v0.XX.0000
+npm install
+pm2 restart cmua-api
+```
+
+Check [Version Compatibility](Version-Compatibility) before rolling back CMUA — CMD may have a `requiredAnalyticsVersion` gate that rejects older CMUA versions. If so, roll back CMD as well, or remove the version gate temporarily.
+
+### Rollback vs Hotfix-Forward
+
+| Scenario | Action |
+|---|---|
+| Broken deploy, cause unknown | **Rollback** to last known-good tag immediately |
+| Broken deploy, cause is obvious and small (typo, config) | **Hotfix-forward** — fix on `main`, push, let the webhook redeploy |
+| Data corruption or security issue | **Rollback** immediately, then investigate offline |
+| Feature regression (functionality works but behaves wrong) | **Hotfix-forward** if fix is < 30 min, otherwise **rollback** |
+| CMUA broken but CMD is fine | **Rollback CMUA only** (check version compat) |
+
+**Rule of thumb:** If you can't identify and fix the issue within 15 minutes, rollback first, then investigate.
+
+### Emergency Contacts / Escalation
+
+| Role | Contact | When to escalate |
+|---|---|---|
+| Project Owner | Brennan Hatton | Any production incident |
+| Server Access | Brennan Hatton (SSH key holder) | Cannot SSH or PM2 is unresponsive |
+| GitHub Admin | Brennan Hatton (repo owner) | Webhook issues, branch protection |
+
+Escalation path:
+1. **First responder** — attempt rollback using the steps above
+2. **If rollback fails** — check PM2 logs (`pm2 logs cmd-api`), deploy log (`/home/bitnami/server/deploy-cmd.log`), and Apache error log
+3. **If server is unresponsive** — contact Brennan for Lightsail console access
+
+### Verifying the Rollback
+
+After rolling back, verify the system is healthy:
+
+```bash
+# 1. Check API health
+curl -s https://brennan.games/api/reports | head -c 200
+
+# 2. Check the dashboard loads
+curl -s -o /dev/null -w "%{http_code}" https://brennan.games/ClaudeMD/
+
+# 3. Check PM2 process status
+pm2 list
+
+# 4. Check PM2 logs for errors
+pm2 logs cmd-api --lines 20 --nostream
+
+# 5. Check CMUA health (if applicable)
+curl -s http://localhost:3004/api/usage | head -c 200
+```
+
+**Expected results:**
+- API returns valid JSON (not an error page)
+- Dashboard returns HTTP `200`
+- PM2 shows `cmd-api` status as `online`
+- No crash loops in PM2 logs (watch for rapid restart counts)
+
+If all checks pass, the rollback is complete. Monitor for 10 minutes before standing down.
+
 ## Related
 
 - [Version Compatibility](Version-Compatibility) — how CMD and CMUA version gating works
