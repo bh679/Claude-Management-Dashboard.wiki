@@ -216,6 +216,32 @@ curl -s http://localhost:3004/api/usage | head -c 200
 
 If all checks pass, the rollback is complete. Monitor for 10 minutes before standing down.
 
+## Version Gating (Active)
+
+As of **v1.03.0002**, CMD's `package.json` includes `"requiredAnalyticsVersion": "1.01"`. This means the deploy script will **block deployment** if the server's CMUA version is below v1.01.
+
+### How It Works
+
+During deployment, `deploy-run-cmd.sh` calls `check_analytics_compat()` which:
+
+1. Reads `requiredAnalyticsVersion` from CMD's `package.json`
+2. Reads CMUA's current version from its `package.json` on the server
+3. Compares only the `V.MM` segments (patch is ignored)
+4. If CMUA's version is lower, deployment is blocked with HTTP 409
+
+### When to Bump `requiredAnalyticsVersion`
+
+Bump this value when CMD starts relying on a new CMUA feature or API endpoint introduced in a newer CMUA minor version. For example, if CMD adds a feature that calls a CMUA endpoint introduced in v1.02, set `"requiredAnalyticsVersion": "1.02"`.
+
+**Do not bump** for CMUA patch releases (bug fixes) — only bump when CMD requires a new CMUA minor version.
+
+### If a Deploy Is Blocked
+
+1. Check the deploy log: `/home/bitnami/server/deploy-cmd.log`
+2. Either deploy CMUA first to meet the required version, or lower `requiredAnalyticsVersion` in CMD if the constraint is no longer needed
+
+See [Version Compatibility](Version-Compatibility) for the full technical specification.
+
 ## Related
 
 - [Version Compatibility](Version-Compatibility) — how CMD and CMUA version gating works
