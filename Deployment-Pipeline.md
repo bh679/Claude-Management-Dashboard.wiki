@@ -75,6 +75,19 @@ ProxyPass /api/blog http://127.0.0.1:3003/api/blog
 
 These rules are placed **before** the chess API catch-all (`/api → :3002`) so they match first.
 
+### Subdirectory `.htaccess` Proxy
+
+Since the dashboard is served from `/ClaudeMD/`, all frontend fetch calls use **relative URLs** (e.g. `fetch('api/projects')` instead of `fetch('/api/projects')`). This ensures requests resolve to `brennan.games/ClaudeMD/api/projects` rather than `brennan.games/api/projects`.
+
+A `public/.htaccess` file provides a fallback proxy rule scoped to the project directory:
+
+```apache
+RewriteEngine On
+RewriteRule ^api/(.*)$ http://localhost:8080/api/$1 [P,L]
+```
+
+> **Note:** On the production server the `bitnami-ssl.conf` ProxyPass rules above handle routing. The `.htaccess` is a fallback for environments where global Apache config isn't available (e.g. shared hosting or local Apache testing). Both approaches coexist without conflict.
+
 ## PM2 Process
 
 ```bash
