@@ -68,7 +68,9 @@ CMD's API routes are reverse-proxied through Apache (`bitnami-ssl.conf`):
 ```apache
 ProxyPass /api/scrape http://127.0.0.1:3003/api/scrape
 ProxyPass /api/reports http://127.0.0.1:3003/api/reports
+ProxyPass /api/projects http://127.0.0.1:3003/api/projects
 ProxyPass /api/ideas http://127.0.0.1:3003/api/ideas
+ProxyPass /api/blog http://127.0.0.1:3003/api/blog
 ```
 
 These rules are placed **before** the chess API catch-all (`/api → :3002`) so they match first.
@@ -193,7 +195,7 @@ After rolling back, verify the system is healthy:
 
 ```bash
 # 1. Check API health
-curl -s https://brennan.games/api/reports | head -c 200
+curl -s https://brennan.games/api/projects | head -c 200
 
 # 2. Check the dashboard loads
 curl -s -o /dev/null -w "%{http_code}" https://brennan.games/ClaudeMD/
